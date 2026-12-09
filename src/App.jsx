@@ -376,6 +376,7 @@ function Planner({ onLogout }) {
             key={selTask.id}
             task={selTask}
             tasks={tasks}
+            visibleTasks={visibleTasks}
             closures={store.closures}
             projects={sortedProjects}
             isNew={!!selected.isNew}

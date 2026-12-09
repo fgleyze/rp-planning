@@ -92,12 +92,16 @@ function ConfirmButton({ label, confirm, onConfirm }) {
 }
 
 // ── Tâche ────────────────────────────────────────────────────────────────
-export function TaskPanel({ task, tasks = [], closures = [], projects, isNew, onPatch, onDelete, onDuplicate, onClose }) {
+export function TaskPanel({ task, tasks = [], visibleTasks, closures = [], projects, isNew, onPatch, onDelete, onDuplicate, onClose }) {
   const cds = closuresFor(closureDays(closures), task);
   const project = projects.find((p) => p.id === task.project_id);
   // Tâches du même projet auxquelles on peut se lier (sans créer de boucle).
+  // Seulement les tâches du même projet visibles à l'écran (filtre « Qui »
+  // compris), plus le lien actuel s'il pointe vers une tâche masquée.
+  const shown = new Set((visibleTasks || tasks).map((t) => t.id));
   const linkable = tasks
-    .filter((t) => t.project_id === task.project_id && t.id !== task.id && !wouldLoop(tasks, task.id, t.id))
+    .filter((t) => t.project_id === task.project_id && t.id !== task.id && !wouldLoop(tasks, task.id, t.id)
+      && (shown.has(t.id) || t.id === task.after_id))
     .sort((a, b) => a.start.localeCompare(b.start));
   const pred = tasks.find((t) => t.id === task.after_id);
   const followers = tasks.filter((t) => t.after_id === task.id);
@@ -224,10 +228,14 @@ export function TaskPanel({ task, tasks = [], closures = [], projects, isNew, on
       </div>
 
       <label className="field">
-        <span>Suit la tâche</span>
+        <span>Suit la tâche <small className="field-sub">— {project?.name}</small></span>
         <select value={task.after_id || ""} onChange={(ev) => setAfter(ev.target.value)}>
           <option value="">— aucune (pas de lien) —</option>
-          {linkable.map((t) => <option key={t.id} value={t.id}>{t.title || "Sans titre"} ({fmtShort(toDay(t.start))} → {fmtShort(toDay(t.end))})</option>)}
+          {linkable.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.kind === "milestone" ? "◆ " : ""}{t.title || "Sans titre"} · {fmtShort(toDay(t.start))}{t.kind === "milestone" ? "" : ` → ${fmtShort(toDay(t.end))}`}{t.assignee ? ` · ${ASSIGNEE_OPTIONS.find((o) => o.value === t.assignee)?.label}` : ""}
+            </option>
+          ))}
           {task.after_id && !pred && <option value={task.after_id}>(tâche supprimée)</option>}
         </select>
         <small className="field-hint">
