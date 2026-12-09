@@ -118,10 +118,19 @@ function Planner({ onLogout }) {
       return a.position - b.position;
     });
   }, [projects, order]);
-  const visibleProjects = useMemo(
-    () => sortedProjects.filter((p) => (showArchived || !p.archived) && (showProspects || p.status !== "prospect")),
-    [sortedProjects, showArchived, showProspects],
-  );
+  // Avec un filtre « Qui », les projets où la personne n'a aucune tâche sont
+  // masqués entièrement (sauf un projet encore vide, ou celui qu'on édite).
+  const visibleProjects = useMemo(() => {
+    const involved = new Set();
+    const nonEmpty = new Set();
+    for (const t of tasks) {
+      nonEmpty.add(t.project_id);
+      if (who !== "all" && assigneesOf(t.assignee).includes(who)) involved.add(t.project_id);
+    }
+    return sortedProjects.filter((p) =>
+      (showArchived || !p.archived) && (showProspects || p.status !== "prospect") &&
+      (who === "all" || involved.has(p.id) || !nonEmpty.has(p.id) || (selected?.type === "project" && selected.id === p.id)));
+  }, [sortedProjects, showArchived, showProspects, tasks, who, selected]);
   const dueFollowups = projects.filter((p) => p.status === "prospect" && !p.archived && p.followup_date && toDay(p.followup_date) <= todayDay()).length;
   const visibleTasks = useMemo(
     () => (who === "all" ? tasks : tasks.filter((t) => assigneesOf(t.assignee).includes(who))),
@@ -146,9 +155,19 @@ function Planner({ onLogout }) {
   // Assignation par défaut d'une nouvelle tâche : la personne filtrée.
   const defaultAssignee = who === "all" ? "" : who;
 
+  // Création en deux temps (contre les clics par erreur) : on propose d'abord
+  // une barre en pointillé avec « Créer » / « Annuler » ; Entrée confirme, Échap annule.
+  const [pending, setPending] = useState(null); // { project_id, start, end }
   const createTask = (t) => {
-    const task = store.addTask({ assignee: defaultAssignee, position: nextTaskPos(t.project_id), ...t });
     if (collapsed.has(t.project_id)) toggleCollapse(t.project_id);
+    setSelected(null);
+    setPending(t);
+  };
+  const confirmPending = () => {
+    if (!pending) return;
+    const t = pending;
+    setPending(null);
+    const task = store.addTask({ assignee: defaultAssignee, position: nextTaskPos(t.project_id), ...t });
     setSelected({ type: "task", id: task.id, isNew: true });
   };
 
@@ -207,6 +226,9 @@ function Planner({ onLogout }) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey && !typing) {
         e.preventDefault();
         undo();
+      } else if (pending && !typing && (e.key === "Enter" || e.key === "Escape")) {
+        e.preventDefault();
+        if (e.key === "Enter") confirmPending(); else setPending(null);
       } else if (e.key === "Escape") {
         // Barre créée par erreur (encore vide) : Échap la supprime sans confirmation.
         const sel = selected?.type === "task" && selected.isNew ? tasks.find((t) => t.id === selected.id) : null;
@@ -337,7 +359,10 @@ function Planner({ onLogout }) {
             onToggleCollapse={toggleCollapse}
             onPatchTask={patchTask}
             onPatchTasks={(ups, label) => { store.patchTasks(ups, label); showToast(label, { label: "Annuler", run: undo }); }}
-            onBackgroundClick={() => setSelected(null)}
+            onBackgroundClick={() => { setSelected(null); setPending(null); }}
+            pending={pending}
+            onConfirmPending={confirmPending}
+            onCancelPending={() => setPending(null)}
             onMoveProject={moveProject}
             onOpenProject={(id) => setViewId(id)}
             onCreateTask={createTask}

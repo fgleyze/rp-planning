@@ -56,6 +56,7 @@ export function Avatars({ assignee, size = 18 }) {
 const Gantt = forwardRef(function Gantt(
   { projects, tasks, allTasks, closures = [], whoFilter = "all", collapsed, colorMode, selected, onSelect, onToggleCollapse,
     onPatchTask, onPatchTasks, onCreateTask, onQuickAdd, onDragState, onBackgroundClick,
+    pending, onConfirmPending, onCancelPending,
     onMoveProject, onOpenProject },
   ref,
 ) {
@@ -652,6 +653,19 @@ const Gantt = forwardRef(function Gantt(
                       <span className="drag-tip">{fmtShort(drag.start)} → {fmtShort(drag.end)} · {drag.end - drag.start + 1} j</span>
                     </div>
                   )}
+                  {!creating && pending && pending.project_id === p.id && (() => {
+                    const ps = toDay(pending.start), pe = toDay(pending.end);
+                    return (
+                      <div className="pending" style={{ left: xOfDay(ps), width: (pe - ps + 1) * dayW, "--pc": p.color }}
+                        onPointerDown={(ev) => ev.stopPropagation()}>
+                        <div className="pending-pop" role="dialog" aria-label="Confirmer la création">
+                          <span>Nouvelle tâche · {fmtShort(ps)} → {fmtShort(pe)} ({pe - ps + 1} j)</span>
+                          <button className="btn primary sm" autoFocus onClick={onConfirmPending}>Créer</button>
+                          <button className="btn ghost sm" onClick={onCancelPending}>Annuler</button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             );
